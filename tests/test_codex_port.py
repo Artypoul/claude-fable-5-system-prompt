@@ -86,13 +86,14 @@ class PortValidationTests(unittest.TestCase):
                          "perun:deep-code-review",
                          "fastapi-deep-implementation:fastapi-deep-implementation",
                          "compound-engineering-review:ce-code-review",
-                         "development-workflow:project-workflow-router"):
+                         "development-workflow:project-workflow-router",
+                         "first-pass-quality:first-pass-quality-gate"):
             self.assertIn(required, route)
         for checkpoint in ("R1 / G1", "R2 / G3", "R3 / G6"):
             self.assertIn(checkpoint, route)
         self.assertIn("source read", route.lower())
-        self.assertIn("read-only/plan-only", route)
-        self.assertIn("same SHA", github)
+        self.assertIn("review-only/plan-only", route)
+        self.assertIn("same registry SHA", github)
         self.assertIn("No external peer", route)
 
     def test_missing_reference_target_rejected(self):
