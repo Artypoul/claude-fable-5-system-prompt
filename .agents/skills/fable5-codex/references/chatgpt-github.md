@@ -61,7 +61,8 @@ work or mutate external state. Higher-priority instructions always govern.
    use the gateway to check relevance and record when no engineering lifecycle
    applies; do not invent a repository plan, execution or review requirement. Reuse an approved plan after
    checking scope and remaining gates. Do not run every unrelated lifecycle.
-5. Resolve relative links within their originating repository and pinned commit.
+5. For Gigma repository engineering, apply the [Gigma specialist routing contract](gigma-specialist-routing.md) before task-specific design, implementation or review. Resolve local plugin entries from the already frozen registry's `.agents/plugins/marketplace.json`, verify the canonical plugin manifests and required skill paths/content at that same registry SHA, and read the selected project router, bundle and applicable specialist references in full. Do not use a mirror or a moving branch as an alternative source. A registry-local source read is not proof of native installation.
+6. Resolve relative links within their originating repository and pinned commit.
    Read required referenced files as well as entry points. A link to another
    repository needs a verified immutable revision; do not silently follow its
    moving default branch. Source archives are provenance, not additional live
@@ -110,6 +111,8 @@ superpowers=owner/repo@<full SHA> version=<verified version>
 reads=<paths, blob/digest identities, full coverage>
 scope=<task target and authorized actions; cwd only when a workspace exists>
 capabilities=<observed tools, required review roles, gaps>
+SPECIALIST_GATE=not_applicable|ready|partial|blocked
+specialists=<qualified identity, version/revision, path/blob, required phase, observed status and receipt>
 TASK_GATE=ready|blocked
 ```
 
@@ -117,7 +120,7 @@ TASK_GATE=ready|blocked
 - `ready`: the registry tuple, entry points, applicable references, selected
   workflow/dependencies (or verified non-applicability) and capabilities needed
   to begin the requested scope are verified. This means **GitHub instruction readiness** only. It does not mean
-  a task, test, review, PR or project setting is complete.
+  a task, test, review, PR or project setting is complete. For Gigma engineering this also requires source readiness of the applicable specialist route before its dependent work; a later phase remains unapplied until its own receipt exists.
 - `partial`: the source identity is known but a required read or capability is
   incomplete. Name the gap, report `PIPELINE_INCOMPLETE` and block dependent work.
   Continue only independent authorized work whose prerequisites are satisfied.
@@ -151,6 +154,7 @@ author's desired verdict. A clean review applies only to its reviewed revision.
 
 Apply the Fable baseline and applicable project instructions. For engineering
 work, also apply project bootstrap and one verified Superpowers lifecycle.
+For Gigma engineering, carry the specialist route ledger into that lifecycle; missing mandatory specialist reads or reviews block their dependent stage, not independent authorized analysis.
 For simple answers, retain baseline sourcing, tone and tool rules without
 introducing an unrelated engineering plan, execution or independent review. The GitHub source identity is repository +
 commit + path; it is not proof of an enabled `plugin_id` in a native catalogue.

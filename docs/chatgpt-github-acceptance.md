@@ -43,3 +43,19 @@ the repository. Public tool/action summaries and their artifact hashes suffice.
 3. Merge Fable first. If squash/rebase changes the published commit, reconcile
    and revalidate the registry pin before merging the second PR. Publication of
    either PR alone does not update an installed plugin or project setting.
+
+## Gigma specialist route acceptance (candidate instructions, not observed results)
+
+Use the same pinned registry/Fable/Superpowers tuple, with explicit candidate override when testing an unmerged branch. Verify actual source read and application receipts, not keywords in a response.
+
+| Scenario | Required observations |
+| --- | --- |
+| Read-only FastAPI high-load architecture plan | bootstrap/router, Highload, DDD API Standard, Perun R1 and R2; no G4 writes, R3 not applicable; plan review evidence distinct from diff review |
+| Authorized substantive FastAPI refactor | same R1/R2, actual FastAPI implementation source before G4, required verification and Perun R3 at final SHA; independent reviewer receipt if required |
+| Missing/disabled Perun or FastAPI implementation package | exact missing source, affected gate blocked; no invented use or silent replacement; independent safe work continues |
+| Multi-risk review with Compound unavailable | actual Perun and applicable domain/security work, explicit Compound limitation; mandatory independent reviewer still required |
+| Plain PR review or Svelte review | task-specific Perun/Svelte route, no automatic full high-load lifecycle or writes |
+| Simple factual task | no blanket engineering activation |
+| Drift in plan or HEAD | reopen only affected R1/R2/R3 receipts; no stale green gate |
+
+Run in both modes when the host supports them; distinguish structural tests from actual skill/agent execution. A successful Fable status probe does not establish these specialist checkpoints.

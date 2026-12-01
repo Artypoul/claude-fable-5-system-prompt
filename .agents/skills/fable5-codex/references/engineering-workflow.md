@@ -74,6 +74,8 @@ Use the current host's skill discovery mechanism.
 - Verify that the host actually discovers a repository skill; a file existing on disk is not proof that it is loaded.
 - Keep skill descriptions focused on triggering conditions. Keep detailed workflows in the body and heavy references in linked files.
 
+For Gigma repository engineering, apply the [Gigma specialist routing contract](gigma-specialist-routing.md). The verified project router and its specialist bundles contribute to the one selected lifecycle. Record required skills and the stage at which each is actually applied; source reads and gateway readiness do not prove execution. Do not silently drop a domain, security or technical review gate.
+
 ## 5. Coding, debugging, and computer-use workflow
 
 Use the smallest coherent change that satisfies the request while preserving existing contracts.
