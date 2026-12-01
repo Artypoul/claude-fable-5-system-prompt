@@ -70,6 +70,32 @@ class PortValidationTests(unittest.TestCase):
                     'Claude can illustrate explanations', 'Claude must not illustrate explanations')
         self.reject()
 
+    def test_gigma_specialist_routing_is_a_required_phase_contract(self):
+        skill = (ROOT / SKILL).read_text(encoding="utf-8")
+        ref = SKILL.parent / "references"
+        route = (ROOT / ref / "gigma-specialist-routing.md").read_text(encoding="utf-8")
+        github = (ROOT / ref / "chatgpt-github.md").read_text(encoding="utf-8")
+        eng = (ROOT / ref / "engineering-workflow.md").read_text(encoding="utf-8")
+        self.assertIn("references/gigma-specialist-routing.md", skill)
+        self.assertIn("mandatory before task-specific", skill)
+        self.assertIn("gigma-specialist-routing.md", github)
+        self.assertIn("gigma-specialist-routing.md", eng)
+        self.assertIn("SPECIALIST_GATE=not_applicable|ready|partial|blocked", github)
+        for required in ("ddd-highload-refactoring:ddd-highload-refactoring",
+                         "backend-workflow:ddd-api-standard",
+                         "perun:deep-code-review",
+                         "fastapi-deep-implementation:fastapi-deep-implementation",
+                         "compound-engineering-review:ce-code-review",
+                         "development-workflow:project-workflow-router",
+                         "first-pass-quality:first-pass-quality-gate"):
+            self.assertIn(required, route)
+        for checkpoint in ("R1 / G1", "R2 / G3", "R3 / G6"):
+            self.assertIn(checkpoint, route)
+        self.assertIn("source read", route.lower())
+        self.assertIn("review-only/plan-only", route)
+        self.assertIn("same registry SHA", github)
+        self.assertIn("No external peer", route)
+
     def test_missing_reference_target_rejected(self):
         self.change(SKILL, '(references/code-review.md)', '(references/missing/code-review.md)')
         self.reject()

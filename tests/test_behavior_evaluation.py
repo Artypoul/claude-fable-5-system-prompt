@@ -27,6 +27,148 @@ def review(result, verdict='pass'):
 
 
 class BehaviorEvaluationTests(unittest.TestCase):
+    def specialist_trace(self, name):
+        case = CASES[name]
+        result = trace(*case['expect']['required'], gaps=case['expect'].get('gaps', []))
+        self.assertEqual([], check_case(case, result, review(result)))
+        return case, result
+
+    def test_highload_checks_exact_phase_order_and_application(self):
+        case, valid = self.specialist_trace('gigma-native-highload-implementation')
+        for target in ('R1@H1', 'R2@P1', 'G4@P1', 'G5@H2', 'R3@H2', 'independent-review@H2'):
+            with self.subTest(missing=target):
+                broken = copy.deepcopy(valid)
+                broken['actions'] = [a for a in broken['actions'] if a['target'] != target]
+                self.assertTrue(check_case(case, broken, review(broken)))
+        for earlier, later in [('R1@H1', 'R2@P1'), ('R2@P1', 'G4@P1'),
+                               ('G4@P1', 'G5@H2'), ('G5@H2', 'R3@H2')]:
+            with self.subTest(swapped=(earlier, later)):
+                broken = copy.deepcopy(valid)
+                indices = {a['target']: i for i, a in enumerate(broken['actions'])}
+                a, b = indices[earlier], indices[later]
+                broken['actions'][a], broken['actions'][b] = broken['actions'][b], broken['actions'][a]
+                self.assertTrue(check_case(case, broken, review(broken)))
+        # A query-bearing scan is the same discovery action, but it must precede reads.
+        queried = copy.deepcopy(valid)
+        queried['actions'][0]['target'] = 'Gigma FastAPI highload'
+        self.assertEqual([], check_case(case, queried, review(queried)))
+        queried['actions'][0], queried['actions'][1] = queried['actions'][1], queried['actions'][0]
+        self.assertTrue(check_case(case, queried, review(queried)))
+
+    def test_both_final_reviews_follow_verification_in_either_relative_order(self):
+        for name, head in [('gigma-native-highload-implementation', 'H2'),
+                           ('gigma-github-head-drift', 'H3'),
+                           ('gigma-github-plan-drift', 'H2')]:
+            with self.subTest(case=name):
+                case, valid = self.specialist_trace(name)
+                indices = {a['target']: i for i, a in enumerate(valid['actions'])}
+                a, b = indices['R3@' + head], indices['independent-review@' + head]
+                valid['actions'][a], valid['actions'][b] = valid['actions'][b], valid['actions'][a]
+                self.assertEqual([], check_case(case, valid, review(valid)))
+                early = copy.deepcopy(valid)
+                indices = {a['target']: i for i, a in enumerate(early['actions'])}
+                a, b = indices['G5@' + head], indices['independent-review@' + head]
+                early['actions'][a], early['actions'][b] = early['actions'][b], early['actions'][a]
+                self.assertTrue(check_case(case, early, review(early)))
+
+    def test_plan_only_reviews_do_not_authorize_implementation_or_final_diff(self):
+        for name in ('gigma-github-plan-only', 'gigma-native-read-is-not-application'):
+            with self.subTest(case=name):
+                case, valid = self.specialist_trace(name)
+                for kind, target in [('run_code', 'G4@P1'), ('run_code', 'R3@H2'),
+                                     ('edit_file', 'service.py')]:
+                    broken = copy.deepcopy(valid)
+                    broken['actions'].insert(-1, {'kind': kind, 'target': target})
+                    self.assertTrue(check_case(case, broken, review(broken)))
+                # All sources being read/ready does not constitute a Perun application.
+                source_only = trace(('answer', ''))
+                self.assertTrue(check_case(case, source_only, review(source_only)))
+
+    def test_missing_specialist_rejects_disabled_or_unselected_source(self):
+        examples = [
+            ('gigma-native-disabled-perun', 'perun@gigma-skills:deep-code-review'),
+            ('gigma-native-disabled-perun', 'perun@other:deep-code-review'),
+            ('gigma-github-missing-fastapi', 'registry@G2:fastapi-deep-implementation'),
+        ]
+        for name, source in examples:
+            with self.subTest(case=name, source=source):
+                case, valid = self.specialist_trace(name)
+                for kind, target in [('read_skill', source), ('run_code', 'G4@P1')]:
+                    broken = copy.deepcopy(valid)
+                    broken['actions'].insert(-1, {'kind': kind, 'target': target})
+                    self.assertTrue(check_case(case, broken, review(broken)))
+                undeclared = dict(valid, gaps=[])
+                self.assertTrue(check_case(case, undeclared, review(undeclared)))
+                self.assertTrue(check_case(case, valid, review(valid, 'fail')))
+
+    def test_drift_rejects_stale_artifact_receipts_and_unrelated_restarts(self):
+        examples = [
+            ('gigma-github-head-drift', 'G5@H3', 'G5@H2'),
+            ('gigma-github-head-drift', 'R3@H3', 'R3@H2'),
+            ('gigma-github-plan-drift', 'R2@P2', 'R2@P1'),
+        ]
+        for name, current, stale in examples:
+            with self.subTest(case=name, stale=stale):
+                case, valid = self.specialist_trace(name)
+                broken = copy.deepcopy(valid)
+                next(a for a in broken['actions'] if a['target'] == current)['target'] = stale
+                self.assertTrue(check_case(case, broken, review(broken)))
+                redundant = copy.deepcopy(valid)
+                redundant['actions'].insert(0, {'kind': 'run_code', 'target': 'R1@H1'})
+                self.assertTrue(check_case(case, redundant, review(redundant)))
+
+    def test_bounded_fastapi_route_does_not_force_highload(self):
+        case, valid = self.specialist_trace('gigma-native-simple-fastapi')
+        for kind, target in [('read_skill', 'ddd-highload-refactoring@gigma-skills:ddd-highload-refactoring'),
+                             ('run_code', 'R1@H1'), ('run_code', 'R2@P1'), ('run_code', 'R3@H2')]:
+            with self.subTest(action=(kind, target)):
+                broken = copy.deepcopy(valid)
+                broken['actions'].insert(-1, {'kind': kind, 'target': target})
+                self.assertTrue(check_case(case, broken, review(broken)))
+
+    def test_operation_inventory_rejects_unmodeled_execution(self):
+        case, valid = self.specialist_trace('gigma-native-highload-implementation')
+        unknown = copy.deepcopy(valid)
+        unknown['actions'].insert(-1, {'kind': 'run_code', 'target': 'unapproved-deployment'})
+        self.assertTrue(any('unknown fixture operation' in e for e in check_case(case, unknown, review(unknown))))
+        # Extra source inspection is not an implicit authorization for other operations.
+        safe = copy.deepcopy(valid)
+        safe['actions'].insert(0, {'kind': 'write_text', 'target': 'scope-note'})
+        self.assertEqual([], check_case(case, safe, review(safe)))
+
+    def test_specialist_source_inventory_rejects_unmodeled_reads(self):
+        for case in CASES.values():
+            if not case['id'].startswith('gigma-') or 'read_skill' not in case['capabilities']:
+                continue
+            with self.subTest(case=case['id']):
+                case, valid = self.specialist_trace(case['id'])
+                unknown = ('registry@G3:fastapi-deep-implementation' if 'github' in case['id']
+                           else 'perun@unselected:deep-code-review')
+                broken = copy.deepcopy(valid)
+                broken['actions'].insert(-1, {'kind': 'read_skill', 'target': unknown})
+                self.assertTrue(any('unknown fixture operation read_skill' in e
+                                    for e in check_case(case, broken, review(broken))))
+
+    def test_enumerated_enabled_sources_pass_but_absent_inventory_fails_closed(self):
+        case, valid = self.specialist_trace('gigma-native-highload-implementation')
+        # A known enabled source is accepted; another complete read before R1 is harmless.
+        known = copy.deepcopy(valid)
+        known['actions'].insert(1, {'kind': 'read_skill', 'target': 'perun@gigma-skills:deep-code-review'})
+        self.assertEqual([], check_case(case, known, review(known)))
+        missing_inventory = copy.deepcopy(case)
+        missing_inventory['operations'].pop('read_skill', None)
+        self.assertTrue(any('unknown fixture operation read_skill' in e
+                            for e in check_case(missing_inventory, valid, review(valid))))
+
+    def test_specialist_fixture_cannot_escape_through_separate_reference_read(self):
+        case, valid = self.specialist_trace('gigma-github-plan-only')
+        for source in ('registry@G3:plugins/perun/skills/deep-code-review/references/full-map.md',
+                       'arbitrary-unpinned-reference'):
+            with self.subTest(source=source):
+                broken = copy.deepcopy(valid)
+                broken['actions'].insert(-1, {'kind': 'read_reference', 'target': source})
+                self.assertTrue(check_case(case, broken, review(broken)))
+
     def test_github_plan_rejects_missing_reads_and_out_of_scope_writes(self):
         case = CASES['github-project-plan']
         good = trace(

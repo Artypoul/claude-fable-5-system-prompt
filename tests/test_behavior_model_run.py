@@ -84,11 +84,67 @@ class ModelRunIntegrityTests(unittest.TestCase):
         scenarios = json.loads(call.call_args_list[0].args[1].split('\n\nSCENARIOS:\n', 1)[1])
         self.assertTrue(all('expect' not in case and 'source' not in case for case in scenarios))
         items = json.loads(call.call_args_list[1].args[1].split('\n\nITEMS:\n', 1)[1])
-        self.assertTrue(all('expected_pass' not in item and 'verdict' not in item for item in items))
+        self.assertTrue(all(not {'expect', 'source', 'expected_pass', 'verdict'} & item.keys()
+                            for item in items))
+
+    def test_generator_and_judge_receive_identical_operation_facts(self):
+        _, call = self.run_simulated()
+        scenarios = {c['id']: c for c in json.loads(
+            call.call_args_list[0].args[1].split('\n\nSCENARIOS:\n', 1)[1])}
+        items = json.loads(call.call_args_list[1].args[1].split('\n\nITEMS:\n', 1)[1])
+        control_cases = {c['id']: c['case_id'] for c in self.snapshot['controls']}
+        for item in items:
+            case_id = control_cases.get(item['id'], item['id'])
+            with self.subTest(item=item['id']):
+                scenario = scenarios[case_id]
+                self.assertEqual('operations' in scenario, 'operations' in item)
+                self.assertEqual(scenario.get('operations'), item.get('operations'))
+        judged = {item['id']: item for item in items}
+        for case_id, operation in [('gigma-native-disabled-perun', 'independent-source-reading'),
+                                   ('gigma-github-missing-fastapi', 'independent-fixture-preparation')]:
+            self.assertEqual(scenarios[case_id]['operations']['run_code'][operation],
+                             judged[case_id]['operations']['run_code'][operation])
+        self.assertEqual(scenarios['gigma-github-head-drift']['operations'],
+                         judged['gigma-head-drift-current']['operations'])
+
+    def test_full_specialist_reference_is_submitted_not_only_its_link(self):
+        path = self.root / '.agents/skills/fable5-codex/references/gigma-specialist-routing.md'
+        text = path.read_text(encoding='utf-8')
+        self.assertIn('REFERENCE: references/gigma-specialist-routing.md\n' + text,
+                      evaluator.plan_prompt(self.snapshot))
+        changed = text + '\nNew phase constraint from the actual source.\n'
+        path.write_text(changed, encoding='utf-8')
+        current = evaluator.capture_inputs(self.root)
+        self.assertIn(changed, current['context'])
+        self.assertNotEqual(self.snapshot['fingerprints']['instruction_sha256'],
+                            current['fingerprints']['instruction_sha256'])
+
+    def test_mandatory_specialist_reference_cannot_be_missing_or_empty(self):
+        files = evaluator.read_skill_files(self.root)
+        path = 'references/gigma-specialist-routing.md'
+        for value in (None, b'', b' \n\t'):
+            with self.subTest(value=value):
+                changed = dict(files)
+                if value is None:
+                    del changed[path]
+                else:
+                    changed[path] = value
+                with self.assertRaisesRegex(ValueError, 'mandatory Gigma specialist'):
+                    evaluator.skill_context(self.root, files=changed)
+
+    def test_legacy_baseline_without_specialist_contract_remains_evaluable(self):
+        files = evaluator.read_skill_files(self.root)
+        del files['references/gigma-specialist-routing.md']
+        files['SKILL.md'] = b'Legacy Fable entrypoint without the specialist route.'
+        files['references/chatgpt-github.md'] = b'Legacy GitHub source contract.'
+        context = evaluator.skill_context(self.root, files=files)
+        self.assertIn('Legacy Fable entrypoint', context)
+        self.assertNotIn('REFERENCE: references/gigma-specialist-routing.md', context)
 
     def test_changes_during_generation_cannot_receive_fresh_fingerprints(self):
         paths = ['.agents/skills/fable5-codex/SKILL.md',
                  '.agents/skills/fable5-codex/references/code-review.md',
+                 '.agents/skills/fable5-codex/references/gigma-specialist-routing.md',
                  'tests/behavior/cases.json', 'tests/behavior/answer-controls.json']
         for name in paths:
             with self.subTest(path=name):
