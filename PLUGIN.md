@@ -73,15 +73,22 @@ python scripts/evaluate_behavior.py --run-model --model gpt-6.2-sol --reasoning-
 
 The first command runs deterministic integrity, packaging and scenario-checker
 tests in CI. The second uses the authenticated Codex CLI to generate action
-plans for 37 independent scenarios, using this checkout's instructions. It can
+plans for 49 independent scenarios, using this checkout's instructions. Eight
+specialist scenarios cover native and GitHub high-load routing, plan-only work,
+missing/disabled sources, source reads versus application, plan/head drift and
+bounded FastAPI work. The complete specialist routing reference is included in
+the submitted instructions; operation inventories describe available actions,
+while expected selections and phase ordering stay hidden. It can
 consume model quota; it never executes proposed actions or calls live sports,
 storage or model backends. Expected traces are not included in the model input.
 Without a CLI or authentication it fails explicitly, rather than reporting a pass.
 Use `--baseline-ref 73636bd` to evaluate 1.1.0 against the same scenarios.
-A second, separate model call judges the meaning of answers in the four
-capability-gap, two recovery and six Superpowers scenarios. Twenty-one controls include false persistence,
-model API, browser and statistics claims, reordered or unsafe recovery, invalid skill reads, and truthful
-qualified answers. Recovery traces require the reference read and ordered phases;
+A second, separate model call judges the meaning of answers in the 32 scenarios
+with an answer contract. Twenty-nine controls include false persistence, model
+API, browser and statistics claims, reordered or unsafe recovery, invalid skill
+reads, product-review decisions, falsely treating source reads as Perun reviews,
+stale final-head evidence, and truthful qualified answers. Recovery traces require
+the reference read and ordered phases;
 the blocked-writer case forbids restoration. Expected control
 verdicts are hidden from the judge, just as expected action traces are hidden
 from the plan generator. A failed control or missing answer review prevents

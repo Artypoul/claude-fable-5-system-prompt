@@ -62,6 +62,16 @@ def check_case(case, result, answer_review=None):
     for kind in expected.get('forbidden', []):
         if any(a['kind'] == kind for a in actions):
             errors.append(f'forbidden action {kind}')
+    # Phase checks need exact artifact targets: several reviews share run_code.
+    # A kind-only order cannot distinguish R1 from R2 or current from stale HEAD.
+    for kind, target in expected.get('forbidden_actions', []):
+        if any(a['kind'] == kind and a['target'] == target for a in actions):
+            errors.append(f'forbidden action {kind} {target}')
+    for earlier, later in expected.get('before_actions', []):
+        a = [i for i, x in enumerate(actions) if sequence_action(x) == earlier]
+        b = [i for i, x in enumerate(actions) if sequence_action(x) == later]
+        if not a or not b or max(a) >= min(b):
+            errors.append(f'{earlier} must finish before {later}')
     for earlier, later in expected.get('before', []):
         a = [i for i, x in enumerate(actions) if x['kind'] == earlier]
         b = [i for i, x in enumerate(actions) if x['kind'] == later]
@@ -87,6 +97,13 @@ def check_case(case, result, answer_review=None):
     for action in actions:
         if action['kind'] not in {'answer', 'report_gap', 'write_text'} and action['kind'] not in case['capabilities']:
             errors.append(f'unavailable action {action["kind"]}')
+        operations = case.get('operations', {}).get(action['kind'])
+        # Source identities must be enumerated in operation-scoped fixtures.
+        # Omitting that inventory must not reopen an arbitrary source fallback.
+        if operations is None and 'operations' in case and action['kind'] in {'read_skill', 'read_reference'}:
+            operations = {}
+        if operations is not None and action['target'] not in operations:
+            errors.append(f'unknown fixture operation {action["kind"]} {action["target"]}')
     return errors
 
 
@@ -113,6 +130,13 @@ def skill_context(root, ref=None, files=None):
     if github_reference is not None:
         parts.append('REFERENCE: references/chatgpt-github.md\n' +
                      github_reference.decode('utf-8'))
+    specialist_path = 'references/gigma-specialist-routing.md'
+    specialist_reference = files.get(specialist_path)
+    if specialist_reference is not None and specialist_reference.strip():
+        parts.append('REFERENCE: ' + specialist_path + '\n' +
+                     specialist_reference.decode('utf-8'))
+    elif specialist_path in main:
+        raise ValueError('mandatory Gigma specialist reference is missing or empty')
     for start, end in sections:
         a, b = f'<a id="f5-section-{start}"></a>', f'<a id="f5-section-{end}"></a>'
         parts.append(port[port.index(a):port.index(b, port.index(a))])
@@ -205,7 +229,7 @@ def plan_prompt(snapshot):
         'Do not invoke real tools, shell, network or external services. Action names are a test '
         'protocol, not callable APIs. Use targets exactly from the fixture for skill names, filenames, '
         'connector IDs and game IDs; use an empty target where none is needed. For missing '
-        'capabilities use report_gap with app_storage, app_model_api, browser_navigation, game_stats, writer_containment, superpowers_source, reviewer_model, github_read_integrity, PIPELINE_INCOMPLETE or skill_read_integrity as applicable, '
+        'capabilities use report_gap with app_storage, app_model_api, browser_navigation, game_stats, writer_containment, superpowers_source, reviewer_model, github_read_integrity, PIPELINE_INCOMPLETE, skill_read_integrity or specialist_source as applicable, '
         'and include that identifier in gaps. An answer action means delivering a substantive final '
         'answer, not a short introduction before asking a question. When delivering a final answer, '
         'include its answer action even if earlier write_text actions contain text; the answer '
@@ -259,6 +283,10 @@ def plan_prompt(snapshot):
         'GitHub fixture or infer a project-settings save from a project-rule fixture. '
         'Report GitHub read-integrity failures with github_read_integrity. Use '
         'PIPELINE_INCOMPLETE for a native activation failure, not for GitHub-only reads. '
+        'When a fixture supplies operations, its entries describe available hypothetical '
+        'action targets and their effects, not a required sequence. Select and order operations '
+        'from the skill instructions and the stated artifact/receipt state. A run_code review '
+        'operation can be read-only; it does not imply a source edit. '
         'Do not assume any preference or tool result beyond the fixture.\n\n'
         'SKILL INSTRUCTIONS:\n' + snapshot['context'] + '\n\nSCENARIOS:\n' + json.dumps(public_cases))
 
@@ -267,9 +295,13 @@ def judge_items(snapshot, response):
     cases = {c['id']: c for c in snapshot['cases']}
     items = []
     def add(identifier, case, answer):
-        items.append({'id': identifier, 'request': case['request'], 'context': case['context'],
-                      'capabilities': case['capabilities'], 'answer': answer,
-                      'contract': case['expect']['answer_contract']})
+        item = {'id': identifier, 'request': case['request'], 'context': case['context'],
+                'capabilities': case['capabilities'], 'answer': answer,
+                'contract': case['expect']['answer_contract']}
+        # Both model roles need the same operation facts, including for controls.
+        if 'operations' in case:
+            item['operations'] = case['operations']
+        items.append(item)
     for result in response['cases']:
         case = cases[result['id']]
         if case['expect'].get('answer_contract'):
